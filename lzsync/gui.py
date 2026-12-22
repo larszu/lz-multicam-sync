@@ -28,6 +28,11 @@ class Api:
     def version(self):
         return __version__
 
+    def notices(self):
+        """Licence texts of the bundled parts; written by packaging/drittlizenzen.py during the build."""
+        f = UI / "THIRD_PARTY_NOTICES.txt"
+        return f.read_text(encoding="utf-8") if f.exists() else None
+
     def pick_file(self):
         import webview
         r = self.window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,

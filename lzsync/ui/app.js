@@ -310,6 +310,13 @@ async function updCheck() {
   updText('Wird geprüft …');
   updShow(await api().update_check());
 }
+async function updNotices() {
+  const box = $('upd-legal');
+  if (!box.textContent) {
+    box.textContent = await api().notices() || 'Die Lizenztexte liegen nur der fertigen App bei. Diese hier läuft aus dem Quelltext.';
+  }
+  box.hidden = !box.hidden;
+}
 function updOpen() {
   $('upd').showModal();
   if (!['loading', 'ready'].includes(upd.state)) { upd.state = ''; updCheck(); }
@@ -436,6 +443,7 @@ async function clockAdd() {
 /* wiring */
 $('version').addEventListener('click', updOpen);
 $('upd-close').addEventListener('click', () => $('upd').close());
+$('upd-notices').addEventListener('click', () => api() && updNotices());
 $('upd-page').addEventListener('click', () => api() && api().open_releases());
 $('clock').addEventListener('click', clockOpen);
 $('clock-clip').addEventListener('change', clockPick);

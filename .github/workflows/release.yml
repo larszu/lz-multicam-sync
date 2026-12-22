@@ -31,6 +31,8 @@ jobs:
           Expand-Archive ff.zip -DestinationPath ff
           $bin = (Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
           Copy-Item "$bin\ffmpeg.exe","$bin\ffprobe.exe" .
+          "FFMPEG_DIR=$(Split-Path $bin)" >> $env:GITHUB_ENV
+      - run: python packaging/drittlizenzen.py erzeugen --ffmpeg $env:FFMPEG_DIR
       - name: build
         shell: pwsh
         run: |
@@ -39,6 +41,7 @@ jobs:
             --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;." `
             --add-data "lzsync/ui;lzsync/ui" --collect-submodules lzsync --collect-submodules webview `
             packaging/entry.py
+      - run: python packaging/drittlizenzen.py pruefen
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/*.exe }
 

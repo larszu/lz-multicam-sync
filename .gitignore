@@ -8,3 +8,4 @@ build/
 dist/
 *.spec
 node_modules/
+lzsync/ui/THIRD_PARTY_NOTICES.txt
