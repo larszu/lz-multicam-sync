@@ -13,9 +13,18 @@ PLIST="dist/LZ Multicam Sync.app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VER" "$PLIST"
 plutil -replace CFBundleVersion -string "$VER" "$PLIST"
 
+# Signieren vor dem Packen; die Version steht zu diesem Zeitpunkt schon in der plist,
+# denn ein spaeteres plutil -replace wuerde die frische Signatur wieder aufbrechen.
+# Ohne vollstaendigen Satz Secrets wird ad hoc signiert und weitergebaut.
+. packaging/mac-signieren.sh
+lz_signiere "dist/LZ Multicam Sync.app" packaging/entitlements.mac.plist
+
 mkdir -p dist/dmg
 cp -R "dist/LZ Multicam Sync.app" dist/dmg/
 ln -s /Applications dist/dmg/Programme
-hdiutil create -volname "LZ Multicam Sync $VER" -srcfolder dist/dmg -ov -format UDZO \
-  "dist/LZ-Multicam-Sync-$VER-macOS-$(uname -m).dmg"
+DMG="dist/LZ-Multicam-Sync-$VER-macOS-$(uname -m).dmg"
+hdiutil create -volname "LZ Multicam Sync $VER" -srcfolder dist/dmg -ov -format UDZO "$DMG"
 rm -rf dist/dmg
+
+# Eingereicht und geheftet wird die DMG; das Bundle darin ist schon signiert.
+lz_notarisiere "$DMG" "$DMG"
