@@ -1,4 +1,4 @@
-"""lzsync analyze | compare | synth"""
+"""lzsync analyze | compare | cuts | synth"""
 from __future__ import annotations
 
 import argparse
@@ -72,6 +72,17 @@ def cmd_compare(a):
     print(cmpmod.format_report(c, a.fps, a.tol))
 
 
+def cmd_cuts(a):
+    from . import cutlist
+    cl = cutlist.read(a.input, a.project, a.by, cutlist.fps_of(a.fps) if a.fps else None,
+                      [x.strip() for x in (a.cameras or "").split(",") if x.strip()])
+    for path in a.output or []:
+        cutlist.write(cl, path)
+    print(cutlist.summary(cl))
+    for path in a.output or []:
+        print(f"→ {path}")
+
+
 def cmd_synth(a):
     from . import synth
     devs = synth_demo()
@@ -113,6 +124,16 @@ def main(argv=None):
     cp.add_argument("--fps", type=float, default=25.0)
     cp.add_argument("--tol", type=float, default=1.0, help="Toleranz in Frames")
     cp.set_defaults(func=cmd_compare)
+    cu = sub.add_parser("cuts", help="fertigen Schnitt auswerten: welche Kamera wann, wie oft, wie lange")
+    cu.add_argument("input", help="FCPXML, .fcpxmld oder EDL (CMX3600)")
+    cu.add_argument("-o", "--output", action="append", metavar="DATEI",
+                    help=".json (mit Auswertung), .csv oder .txt (für die Kamerakarte in LZ Multicam Planner); mehrfach möglich")
+    cu.add_argument("--project", help="Projektname, wenn die Datei mehrere enthält")
+    cu.add_argument("--by", choices=["folder", "name"], default="folder",
+                    help="Kamera aus dem Medienordner bzw. der Bandnummer (Standard) oder aus dem Dateinamen")
+    cu.add_argument("--fps", help="Bildrate der EDL, z. B. 25 oder 29.97 (Standard 25)")
+    cu.add_argument("--cameras", help="weitere Kameras des Drehs, kommagetrennt – für „nie geschnitten“")
+    cu.set_defaults(func=cmd_cuts)
     sy = sub.add_parser("synth", help="synthetischen Testdreh erzeugen")
     sy.add_argument("folder")
     sy.add_argument("--length", type=float, default=900.0)

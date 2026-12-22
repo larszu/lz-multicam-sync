@@ -27,7 +27,7 @@ class Api:
     def pick_file(self):
         import webview
         r = self.window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
-                                           file_types=("FCPXML (*.fcpxml;*.fcpxmld)", "Alle Dateien (*.*)"))
+                                           file_types=("FCPXML, EDL (*.fcpxml;*.fcpxmld;*.edl)", "Alle Dateien (*.*)"))
         return r[0] if r else None
 
     def pick_folder(self):
@@ -44,6 +44,24 @@ class Api:
         self.busy = True
         threading.Thread(target=self._work, args=(opts,), daemon=True).start()
         return True
+
+    def cuts(self, opts: dict):
+        """Evaluate a finished edit; writes JSON, CSV and TXT next to it."""
+        from . import cutlist
+        try:
+            src, project = opts["source"], opts.get("project") or None
+            names = cutlist.projects(src)
+            if len(names) > 1 and project is None:
+                project = names[0]
+            fps = cutlist.fps_of(opts["fps"]) if (opts.get("fps") or "").strip() else None
+            cl = cutlist.read(src, project, "name" if opts.get("byName") else "folder", fps)
+            stem = os.path.splitext(src.rstrip("/\\"))[0] + " - Schnittfolge"
+            for ext in (".json", ".csv", ".txt"):
+                cutlist.write(cl, stem + ext)
+            return dict(cutlist.evaluate(cl), cuts=cutlist.rows(cl), projects=names, project=project,
+                        edl=src.lower().endswith(".edl"), output=stem + ".csv")
+        except Exception as e:  # shown in the window, never a crash
+            return {"error": str(e)}
 
     def reveal(self, path):
         if sys.platform == "darwin":

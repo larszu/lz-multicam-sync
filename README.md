@@ -133,6 +133,26 @@ lzsync compare "Shoot - lzsync.fcpxml" "Shoot - other tool.fcpxml"
 | `--no-audio` | timecode and metadata only |
 | `--split-gap S` | pause in seconds after which a free-run camera starts a new island |
 
+## Which camera was used how much
+
+*Schnitt auswerten* in the window, or `lzsync cuts`, reads a finished edit – FCPXML
+or a CMX3600 EDL – and tells which camera is on air when, its share, number of
+blocks, average and longest block, and which camera was never cut to. It counts
+what the viewer sees: the topmost video layer wins, titles and logos do not hide a camera,
+multicam angles, compound and synchronised clips are opened, and a jump cut inside
+one camera is no change of camera. An EDL lists only used material; add the rest
+of the crew with `--cameras`.
+
+```bash
+lzsync cuts "Edit.fcpxml" -o cuts.json -o cuts.csv
+lzsync cuts "Edit.edl" --fps 29.97 --cameras CAM_A,CAM_B,CRANE -o cuts.txt
+```
+
+`.json` holds the cuts and the evaluation, `.csv` the cuts; the `.txt` list feeds the
+animated camera map in [LZ Multicam Planner](https://github.com/larszu/lz-multicam-planner).
+The camera is the media folder (FCPXML) or the reel (EDL); `--by name` takes it
+from the file name instead.
+
 ## How it works
 
 1. **Islands.** Clips whose relative timing is known form an island: all clips of a

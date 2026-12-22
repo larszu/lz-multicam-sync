@@ -31,7 +31,7 @@
       <h2 class="head"><span class="step">1</span>Quelle</h2>
       <div class="drop" id="drop" tabindex="0" aria-describedby="drop-hint">
         <div class="drop-path" id="source-label">Keine Quelle gewählt</div>
-        <div class="drop-hint" id="drop-hint">FCPXML, .fcpxmld oder Medienordner hierher ziehen</div>
+        <div class="drop-hint" id="drop-hint">FCPXML, EDL oder Medienordner hierher ziehen</div>
       </div>
       <div class="row">
         <button type="button" class="btn secondary" id="pick-file">FCPXML wählen</button>
@@ -60,6 +60,7 @@
 
     <div class="panel-foot">
       <button type="button" class="btn primary block" id="run" disabled>Synchronisieren</button>
+      <button type="button" class="btn ghost block cuts-btn" id="cuts" disabled>Schnitt auswerten</button>
     </div>
   </aside>
 
@@ -141,6 +142,39 @@
         <summary>Protokoll</summary>
         <ol class="log" id="final-log"></ol>
       </details>
+    </section>
+
+    <section class="result" id="view-cuts" hidden>
+      <div class="notice error" id="cuts-error" hidden>
+        <span class="sign" aria-hidden="true"></span>
+        <div><b>Nicht auswertbar</b><br><span id="cuts-error-text"></span></div>
+      </div>
+      <div id="cuts-body">
+        <div class="stats">
+          <div><span class="kicker">Laufzeit</span><strong id="cuts-dur"></strong></div>
+          <div><span class="kicker">Kamerablöcke</span><strong id="cuts-n"></strong></div>
+          <div><span class="kicker">Durchschnitt</span><strong id="cuts-avg"></strong></div>
+        </div>
+        <div class="output card">
+          <span class="done" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+          <code id="cuts-path"></code>
+          <button type="button" class="btn ghost" id="cuts-reveal">Im Finder zeigen</button>
+        </div>
+        <h2 class="head">Kameras im Schnitt</h2>
+        <div class="table-wrap card">
+          <table>
+            <thead><tr><th>Kamera</th><th class="strip-col">Wann im Bild</th><th class="num">Anteil</th><th class="num">Zeit</th>
+              <th class="num">Blöcke</th><th class="num">Ø</th><th class="num">Längster</th><th>bei</th></tr></thead>
+            <tbody id="cuts-table"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="cuts-options">
+        <label class="field" id="cuts-project-field" hidden><span>Projekt</span><select id="cuts-project"></select></label>
+        <label class="field" id="cuts-fps-field" hidden><span>Bildrate der EDL</span>
+          <select id="cuts-fps"><option>23.976</option><option>24</option><option selected>25</option><option>29.97</option><option>30</option><option>50</option><option>59.94</option><option>60</option></select></label>
+        <label class="check"><input type="checkbox" id="cuts-by-name"><span>Kamera am Dateinamen erkennen statt am Medienordner</span></label>
+      </div>
     </section>
   </main>
 </div>
