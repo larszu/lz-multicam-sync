@@ -87,8 +87,12 @@ def fit(samples: list[tuple[float, str]], assumed: Fraction | None = None) -> Re
 
     The rate follows from the counting itself – above all from the last frame
     number before the second changes. 23.976 and 24 (29.97 and 30 …) count alike;
-    between those `assumed` decides.
+    between those `assumed` decides. No clock counts beyond 60: a 100p or 120p clip
+    only suggests 25 or 30, it never overrules the counting.
     """
+    likely, fast = assumed, assumed is not None and assumed > 60
+    while fast and likely > 30:
+        likely /= 2
     reads = [(t, r) for t, r in ((t, parse_tc(x)) for t, x in samples) if r]
     if not reads:
         return None
@@ -108,7 +112,7 @@ def fit(samples: list[tuple[float, str]], assumed: Fraction | None = None) -> Re
         spread = statistics.pstdev([v for _, v in good])
         # filmed with fewer frames per second than the clock shows, the last numbers may be skipped
         rolls = sum(1 if 0 < n - f <= math.ceil(round(float(n) * step, 3)) else -1 for f in changes)
-        key = (len(good), rolls, -round(spread, 4), n == round(assumed) if assumed else n == 25)
+        key = (len(good), rolls, -round(spread, 4), n == round(likely) if likely else n == 25)
         if best is None or key > best[0]:
             best = (key, n, good, spread, rolls)
     _, n, good, spread, rolls = best
@@ -116,7 +120,7 @@ def fit(samples: list[tuple[float, str]], assumed: Fraction | None = None) -> Re
         return None
     top = max(r[3] for t, r in reads if any(abs(t - g[0]) < 1e-9 for g in good))
     sure = len(good) >= 5 and rolls > 0  # proven only if the count was seen across a full second
-    if not sure and assumed and top < round(assumed):
+    if not sure and assumed and not fast and top < round(assumed):
         n = Fraction(round(assumed))
     rate = NTSC[int(n)] if int(n) in NTSC and (drop or (assumed is not None and assumed.denominator == 1001)) else n
     # one frame in the middle stands for all: shift the median onto it
@@ -146,14 +150,15 @@ def still(path: str, t: float, width: int = 960) -> bytes:
     return p.stdout
 
 
-def frames(path: str, t: float, box: tuple[float, float, float, float], fps: float, count: int, folder: str) -> list[tuple[float, str]]:
-    """Consecutive frames, cropped to the box (fractions of the picture), dark digits on light ground."""
+def frames(path: str, t: float, box: tuple[float, float, float, float], fps: float, count: int, folder: str,
+           every: int = 1) -> list[tuple[float, str]]:
+    """Consecutive frames (or every nth), cropped to the box (fractions of the picture), dark digits on light ground."""
     x, y, w, h = (min(1.0, max(0.0, v)) for v in box)
     w, h = min(w, 1 - x), min(h, 1 - y)
     if w < 0.005 or h < 0.005:
         raise ValueError("Der Rahmen um den Timecode ist zu klein")
     first = max(0, round(t * fps))
-    vf = (f"crop=iw*{w:.5f}:ih*{h:.5f}:iw*{x:.5f}:ih*{y:.5f},scale=-2:120:flags=lanczos,format=gray,"
+    vf = (f"select='not(mod(n,{every}))',crop=iw*{w:.5f}:ih*{h:.5f}:iw*{x:.5f}:ih*{y:.5f},scale=-2:120:flags=lanczos,format=gray,"
           "normalize=smoothing=0,pad=iw+40:ih+40:20:20:color=black")
     out = os.path.join(folder, "f%04d.png")
     # half a frame early, so rounding never lands on the neighbouring frame
@@ -163,7 +168,7 @@ def frames(path: str, t: float, box: tuple[float, float, float, float], fps: flo
     if p.returncode:
         raise ValueError(p.stderr.decode(errors="replace").strip()[-300:])
     names = sorted(n for n in os.listdir(folder) if n.startswith("f"))
-    return [((first + k) / fps, os.path.join(folder, n)) for k, n in enumerate(names)]
+    return [((first + k * every) / fps, os.path.join(folder, n)) for k, n in enumerate(names)]
 
 
 # ── text recognition: whatever the computer brings along ──────────────────
@@ -220,9 +225,10 @@ def read_clip(path: str, t: float, box, clip_fps: Fraction | None = None, assume
         raise ValueError("Auf diesem Rechner gibt es keine Texterkennung (macOS bringt sie mit, sonst Tesseract "
                          "installieren). Den Timecode bitte abtippen.")
     fps = clip_fps or Fraction(25)
-    count = min(66, round(float(fps) * 1.1))
+    every = max(1, math.ceil(round(float(fps) * 1.1) / 66))  # slow motion: still a full second, not more pictures
+    count = round(float(fps) * 1.1 / every)
     with tempfile.TemporaryDirectory() as d:
-        pics = frames(path, t, box, float(fps), count, d)
+        pics = frames(path, t, box, float(fps), count, d, every)
         texts = rec([p for _, p in pics])
     return fit([(at, x) for (at, _), x in zip(pics, texts)], assumed or fps)
 

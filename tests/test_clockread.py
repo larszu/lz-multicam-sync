@@ -1,7 +1,9 @@
 """Clock in the picture: reading, averaging, and what it does to the clock model."""
 import random
+import re
 import subprocess
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
@@ -40,6 +42,31 @@ def test_rate_follows_from_the_counting(n):
     assert (r.fps, r.fps_sure) == (str(n), True)
     a = Anchor("A", "x", r.t, r.tc, r.fps)
     assert abs(a.seconds() - r.t - 3600) <= 1 / n
+
+
+@pytest.mark.parametrize("video", [100, 120, Fraction(120000, 1001), 240])
+@pytest.mark.parametrize("n", [25, 30])
+def test_slow_motion_clip_reads_a_full_second(video, n, monkeypatch):
+    """A 100p clip needs more than 66 frames for a second; the clock still counts 25."""
+    rate = Fraction(n * 1000, 1001) if n == 30 and Fraction(video).denominator == 1001 else Fraction(n)
+    shown = lambda k: tc_string(int((3600.2 + k / float(video)) * float(rate) + 1e-6) / float(rate) + 1e-6, rate)
+    monkeypatch.setattr(clockread, "tool", lambda name: name)
+
+    def ffmpeg(cmd, **kw):
+        every = int(re.search(r"mod\(n,(\d+)\)", cmd[cmd.index("-vf") + 1]).group(1)) if "mod(n" in " ".join(cmd) else 1
+        for k in range(int(cmd[cmd.index("-frames:v") + 1])):
+            Path(cmd[-1] % (k + 1)).write_text(shown(k * every))
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+    monkeypatch.setattr(clockread.subprocess, "run", ffmpeg)
+    seen = []
+    r = clockread.read_clip("x.mov", 0.0, (0, 0, 1, 1), Fraction(video), recognise=lambda ps: seen.extend(ps) or [Path(p).read_text() for p in ps])
+    assert r.fps_sure and round(float(r.fps)) == n and len(seen) <= 66
+    assert abs(Anchor("A", "x", r.t, r.tc, r.fps).seconds() - r.t - 3600.2) <= 1.1 / n
+
+
+def test_slow_motion_rate_is_never_taken_for_the_clock():
+    r = fit(display(25, video=100, seconds=0.3), assumed=Fraction(100))
+    assert (r.fps, r.fps_sure) == ("25", False)
 
 
 def test_misread_frames_drop_out():
@@ -138,6 +165,9 @@ def test_frames_carry_their_clip_time(movie, tmp_path):
     got = np.frombuffer(raw, np.uint8).reshape(240, 640).astype(float)
     diff = [abs(got - draw(tc_string(6157 + k / 25, Fraction(25)))).mean() for k in range(75)]
     assert int(np.argmin(diff)) == 28
+    (tmp_path / "2").mkdir()
+    second = clockread.frames(str(movie), 1.0, (0, 0, 1, 1), 25, 2, str(tmp_path / "2"), every=3)
+    assert [round(t, 3) for t, _ in second] == [1.0, 1.12] and Path(second[1][1]).read_bytes() == Path(pics[3][1]).read_bytes()
     assert clockread.still(str(movie), 1.0)[:2] == b"\xff\xd8"
 
 
