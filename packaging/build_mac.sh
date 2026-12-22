@@ -5,7 +5,7 @@ PY=${PY:-.venv/bin/python}
 VER=$($PY -c "import lzsync; print(lzsync.__version__)")
 rm -rf build dist
 $PY -m PyInstaller --noconfirm --windowed --name "LZ Multicam Sync" \
-  --osx-bundle-identifier de.zumpelars.lzsync \
+  --icon packaging/icon.icns --osx-bundle-identifier de.zumpelars.lzsync \
   --add-data "lzsync/ui:lzsync/ui" --collect-submodules lzsync --collect-submodules webview \
   packaging/entry.py
 mkdir -p dist/dmg

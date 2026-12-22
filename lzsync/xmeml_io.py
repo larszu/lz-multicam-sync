@@ -11,7 +11,6 @@ import math
 import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
-from urllib.parse import quote
 
 from .fcpxml_io import layout
 from .model import SyncResult
@@ -33,7 +32,7 @@ def _sub(parent, tag, text=None, **attrs):
 
 
 def _pathurl(p: str) -> str:
-    return "file://" + quote(str(Path(p).absolute()))
+    return Path(p).absolute().as_uri()  # file:///D:/… on Windows, never backslashes
 
 
 def _tc_string(seconds: float, fps: Fraction) -> str:

@@ -78,3 +78,19 @@ def test_reads_zipped_and_folder_bundle(tmp_path):
     for p in (bundle, z):
         clips, _ = fcpxml_io.read(str(p))
         assert len(clips) == 90
+
+
+def test_media_paths_from_all_platforms():
+    p = fcpxml_io.src_to_path
+    assert p("file:///Volumes/MEDIA/CAM%20A/x.mov") == "/Volumes/MEDIA/CAM A/x.mov"
+    assert p("file:///D:/Dreh/CAM_A/x.mov") == "D:/Dreh/CAM_A/x.mov"
+    assert p("file://localhost/D%3a/Dreh/x.mov") == "D:/Dreh/x.mov"
+    assert p("file://nas/dreh/CAM_A/x.mov") == "//nas/dreh/CAM_A/x.mov"
+    assert fcpxml_io.device_of(p("file:///D:/Dreh/CAM_A/x.mov")) == "CAM_A"
+
+
+def test_media_written_by_us_is_found_again(tmp_path):
+    f = tmp_path / "CAM A" / "clip.mov"
+    f.parent.mkdir()
+    f.touch()
+    assert Path(fcpxml_io.src_to_path(f.as_uri())) == f

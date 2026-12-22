@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter, defaultdict
@@ -30,7 +31,13 @@ def ft(x: Fraction) -> str:
 
 def src_to_path(src: str) -> str:
     u = urlparse(src)
-    return unquote(u.path) if u.scheme in ("file", "") else src
+    if u.scheme not in ("file", ""):
+        return src
+    path = unquote(u.path)
+    if u.netloc and u.netloc != "localhost":  # file://server/share/… is a Windows network share
+        return f"//{u.netloc}{path}"
+    # file:///D:/clip.mov: the slash before the drive letter is not part of the path
+    return path[1:] if re.match(r"/[A-Za-z]:/", path) else path
 
 
 def device_of(path: str, levels: int = 1) -> str:
@@ -101,11 +108,6 @@ def read(path: str) -> tuple[list[Clip], dict]:
         "project": _name(root, "project"),
     }
     return clips, meta
-
-
-def _name(root, tag: str) -> str:
-    e = next(root.iter(tag), None)
-    return e.get("name", "lzsync") if e is not None else "lzsync"
 
 
 def _name(root, tag: str) -> str:

@@ -1,5 +1,6 @@
 import xml.etree.ElementTree as ET
 from fractions import Fraction
+from pathlib import Path
 
 from lzsync import xmeml_io
 from lzsync.model import Clip, ClipResult, SyncResult
@@ -40,7 +41,9 @@ def test_resolve_compatible_structure(tmp_path):
     assert [c.tag for c in video][-1] == "format"  # after the tracks, as Resolve writes it
     f = video.find("track/clipitem/file")
     assert f.find("timecode/string").text == "10:00:00:00"
-    assert f.find("pathurl").text.startswith("file:///m/")
+    url = f.find("pathurl").text  # on Windows the drive letter comes first
+    assert url == Path("/m/CAM_A/A001.mov").absolute().as_uri()
+    assert url.startswith("file:///") and url.endswith("/m/CAM_A/A001.mov")
     cam = video.find("track/clipitem")
     assert int(cam.find("start").text) == 250  # 10 s at 25 fps
     assert len(cam.findall("link")) == 3  # picture + two sound channels
