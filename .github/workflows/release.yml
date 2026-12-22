@@ -35,7 +35,7 @@ jobs:
         shell: pwsh
         run: |
           $v = python -c "import lzsync; print(lzsync.__version__)"
-          pyinstaller --noconfirm --onefile --windowed --name "LZ-Multicam-Sync-$v" `
+          pyinstaller --noconfirm --onefile --windowed --name "LZ-Multicam-Sync-$v" --icon packaging/icon.ico `
             --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;." `
             --add-data "lzsync/ui;lzsync/ui" --collect-submodules lzsync --collect-submodules webview `
             packaging/entry.py
