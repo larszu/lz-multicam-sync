@@ -4,10 +4,12 @@ set -e
 PY=${PY:-.venv/bin/python}
 VER=$($PY -c "import lzsync; print(lzsync.__version__)")
 rm -rf build dist
+$PY packaging/drittlizenzen.py erzeugen
 $PY -m PyInstaller --noconfirm --windowed --name "LZ Multicam Sync" \
   --icon packaging/icon.icns --osx-bundle-identifier de.zumpelars.lzsync \
   --add-data "lzsync/ui:lzsync/ui" --collect-submodules lzsync --collect-submodules webview \
   packaging/entry.py
+$PY packaging/drittlizenzen.py pruefen
 # PyInstaller schreibt ohne diese Angabe 0.0.0 in das Bundle.
 PLIST="dist/LZ Multicam Sync.app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VER" "$PLIST"

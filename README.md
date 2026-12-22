@@ -234,5 +234,7 @@ Donations are optional; the app stays free.
 Proprietary – free to use, source published for transparency, not open
 source. See [LICENSE](LICENSE). Bundled: Public Sans (SIL OFL 1.1,
 `lzsync/ui/assets/OFL-public-sans.txt`); the Windows EXE contains ffmpeg (GPL,
-[gyan.dev builds](https://www.gyan.dev/ffmpeg/builds/)). The Lars Zumpe
+[gyan.dev builds](https://www.gyan.dev/ffmpeg/builds/)). Every build writes the
+licence texts of its bundled parts (`packaging/drittlizenzen.py`) and stops if
+one is missing; the app shows them behind the version number. The Lars Zumpe
 Medienproduktion logo and signet are trademarks of Lars Zumpe.
