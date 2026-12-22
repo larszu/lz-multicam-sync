@@ -31,6 +31,14 @@ def default_cache() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "lzsync"
 
 
+def stem(source: str) -> str:
+    """The source without extension, for files written next to it. A folder has none:
+    "2026.12.22 Hochzeit" must not share its files with "2026.12.23 Messe"."""
+    source = source.rstrip("/\\")
+    base, ext = os.path.splitext(source)
+    return source if os.path.isdir(source) and ext.lower() != ".fcpxmld" else base
+
+
 def tool(name: str) -> str:
     """ffmpeg/ffprobe: next to the app, on PATH, or in the usual Homebrew places.
 

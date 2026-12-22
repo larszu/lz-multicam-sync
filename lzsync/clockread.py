@@ -21,7 +21,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from .cutlist import fps_of, tc_seconds
-from .media import _NOWIN, tool
+from .media import _NOWIN, stem, tool
 from .timecode import DAY
 
 # display rates that can be told apart by watching them count
@@ -231,7 +231,7 @@ def read_clip(path: str, t: float, box, clip_fps: Fraction | None = None, assume
 
 
 def sidecar(source: str) -> str:
-    return os.path.splitext(source.rstrip("/\\"))[0] + " - Uhren.json"
+    return stem(source) + " - Uhren.json"
 
 
 def load(path: str) -> list[Anchor]:
