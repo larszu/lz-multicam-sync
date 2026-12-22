@@ -1,7 +1,7 @@
 """App updates in three separate steps: check, download, open.
 
-Nothing is fetched or replaced without a click. The packages are unsigned, so
-the app never swaps itself: it downloads the package for exactly this system,
+Nothing is fetched or replaced without a click. The app never
+swaps itself: it downloads the package for exactly this system,
 compares size and SHA-256 with what GitHub recorded at upload, and hands it
 over. The installed version stays as it is until the new one is put in place.
 """
