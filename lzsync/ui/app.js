@@ -465,7 +465,7 @@ window.addEventListener('pywebviewready', async () => {
 });
 
 /* Vorschau ohne Python (Screenshots, Gestaltung): index.html?demo=result */
-const DEMO_VERSION = '0.5.0';  /* mit pyproject.toml mitziehen (tests/test_ui_version.py) */
+const DEMO_VERSION = '0.5.1';  /* mit pyproject.toml mitziehen (tests/test_ui_version.py) */
 const qp = new URLSearchParams(location.search);
 if (qp.get('theme')) setTheme(qp.get('theme'));
 function demoOverview() {
