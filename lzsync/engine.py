@@ -10,7 +10,7 @@ from typing import Callable
 import numpy as np
 from scipy import fft as sfft
 
-from . import dsp, graph, timecode
+from . import clockread, dsp, graph, timecode
 from .media import SR, AudioCache
 from .model import Clip, ClipResult, Island, Point, Prior, SyncResult
 
@@ -31,6 +31,7 @@ class Options:
     cache_dir: str | None = None
     reference: str | None = None  # device name used as master clock
     jammed: tuple[str, ...] = ()  # devices whose free-run TC was jammed to one source
+    anchors: tuple = ()  # clockread.Anchor: a clock that was filmed
     progress: Callable[[str, dict], None] | None = None  # live data for the timeline view
 
 
@@ -229,6 +230,12 @@ def run(clips: list[Clip], opt: Options | None = None, log: Log = print) -> Sync
 
     if opt.use_audio:
         log(f"    {time.time() - t0:.0f} s")
+    warnings: list[str] = []
+    clock_points, clocks = clockread.points(isl, modes, opt.anchors, warnings)
+    points += clock_points
+    dev_of.update(clocks)
+    if clock_points:
+        log(f"  {len(clock_points)} Anker aus Uhren im Bild")
     linked = {p.a for p in points} | {p.b for p in points}
     cand = [i for i in isl if (i.device == opt.reference if opt.reference else i.id in linked)]
     # master clock: audio recorders first (TCXO, far steadier than camera clocks),
@@ -238,7 +245,6 @@ def run(clips: list[Clip], opt: Options | None = None, log: Log = print) -> Sync
     ref_island = max(cand, key=lambda i: (recorder(i), audio_s(i), i.id)).id if cand else None
 
     offsets, drift, comp, resid = graph.solve(dev_of, points, priors, wall, opt.wall_sigma, ref_island)
-    warnings: list[str] = []
 
     # chronology check: one camera cannot record two files at once
     bad = _overlaps(isl, offsets, drift, comp)
@@ -262,12 +268,13 @@ def run(clips: list[Clip], opt: Options | None = None, log: Log = print) -> Sync
     groups = {}
     for i in isl:
         a = drift.get(i.device, 0.0) * 1e-6
-        has_audio_link = bool(evidence[i.id])
+        has_audio_link = any(k != "clock" for *_, k in evidence[i.id])
+        clock = [r for _, r, k in evidence[i.id] if k == "clock"]
         g = comp[i.id]
         alone = sum(1 for j in isl if comp[j.id] == g) == 1
         for c in i.clips:
             rel = i.rel(c)
-            own = [(t, r) for t, r, _ in evidence[i.id] if rel - 1 <= t <= rel + float(c.duration) + 1]
+            own = [(t, r) for t, r, k in evidence[i.id] if k != "clock" and rel - 1 <= t <= rel + float(c.duration) + 1]
             start = offsets[i.id] + rel * (1 + a)
             if alone and g != 0 and len(i.clips) == 1:
                 res = ClipResult(c, i.id, None, "unplaced", 0.0, "kein Audio-Treffer")
@@ -279,6 +286,9 @@ def run(clips: list[Clip], opt: Options | None = None, log: Log = print) -> Sync
                 # a few ms are acoustics (mic distance), judge the rest against a frame
                 conf = min(1.0, 0.55 + 0.1 * len(own)) * math.exp(-rms / 0.04)
                 res = ClipResult(c, i.id, start, "audio", conf, f"{len(own)} Messpunkte, Rest {rms * 1000:.1f} ms")
+            elif clock:
+                res = ClipResult(c, i.id, start, "timecode", 0.8, "über eine Uhr im Bild, Rest "
+                                 f"{max(abs(r) for r in clock) * 1000:.0f} ms")
             elif has_audio_link:
                 res = ClipResult(c, i.id, start, "timecode", 0.8, "über Timecode derselben Kamera")
             else:
@@ -304,7 +314,7 @@ def run(clips: list[Clip], opt: Options | None = None, log: Log = print) -> Sync
     prog("final", {"clips": [dict(k=index[id(r.clip)], start=r.start, method=r.method, group=r.group)
                              for r in results], "reference": ref_name})
     # positive = device clock runs fast against the reference
-    rate = {d: -v for d, v in drift.items()}
+    rate = {d: -v for d, v in drift.items() if d not in clocks}
     return SyncResult(results, rate, modes, ref_name, edges, warnings)
 
 

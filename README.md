@@ -133,6 +133,26 @@ lzsync compare "Shoot - lzsync.fcpxml" "Shoot - other tool.fcpxml"
 | `--no-audio` | timecode and metadata only |
 | `--split-gap S` | pause in seconds after which a free-run camera starts a new island |
 
+## A clock in the picture
+
+Nothing was jammed and there is no usable sound? If a running timecode is visible
+somewhere – a phone, a slate, another camera's display – *Uhr im Bild ablesen*
+turns it into an anchor for the clock model: choose the clip, draw a frame around
+the digits, *Ablesen*. A good second of frames is read, misread ones drop out, and
+the frame rate follows from the counting. Two cameras that filmed the same clock are
+linked; if the picture shows the timecode of a free-running camera, enter that
+camera's name as the clock. One phone video of all camera displays, added to the
+shoot, therefore links every camera.
+
+Text recognition: macOS brings it along, elsewhere [Tesseract](https://github.com/tesseract-ocr/tesseract)
+is used if installed; otherwise type the timecode. Everything stays on the computer.
+The anchors are kept in `… - Uhren.json` next to the source and used by every run.
+
+```bash
+lzsync clock SHOOT --clip CAM_A/A0001.MP4 --at 12.5 --box 0.3,0.4,0.4,0.2 --clock Phone
+lzsync clock SHOOT --clip CAM_B/B0007.MP4 --at 3 --tc 01:42:37:04 --clock Phone
+```
+
 ## Which camera was used how much
 
 *Schnitt auswerten* in the window, or `lzsync cuts`, reads a finished edit – FCPXML

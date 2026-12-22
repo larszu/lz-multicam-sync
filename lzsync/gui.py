@@ -19,6 +19,7 @@ class Api:
     def __init__(self):
         self.window = None
         self.busy = False
+        self.clock_source, self.clock_clips = None, []
 
     # called from JS -------------------------------------------------------
     def version(self):
@@ -61,6 +62,54 @@ class Api:
             return dict(cutlist.evaluate(cl), cuts=cutlist.rows(cl), projects=names, project=project,
                         edl=src.lower().endswith(".edl"), output=stem + ".csv")
         except Exception as e:  # shown in the window, never a crash
+            return {"error": str(e)}
+
+    # clock in the picture
+    def clock_open(self, source, remap=""):
+        from . import clockread
+        from .cli import load
+        try:
+            clips, _ = load(source, [remap.strip()] if "=" in (remap or "") else [])
+            self.clock_source, self.clock_clips = source, [c for c in clips if c.has_video]
+            return {
+                "clips": [dict(device=c.device, name=c.name, duration=float(c.duration),
+                               found=bool(c.path and os.path.exists(c.path)),
+                               fps=clockread._fps_text(1 / c.frame_duration) if c.frame_duration else "")
+                          for c in self.clock_clips],
+                "devices": sorted({c.device for c in clips if c.tc_start}),
+                "anchors": [vars(a) for a in clockread.load(clockread.sidecar(source))],
+                "reads": clockread.recognizer() is not None,
+            }
+        except Exception as e:
+            return {"error": str(e)}
+
+    def clock_still(self, k, t):
+        import base64
+
+        from . import clockread
+        try:
+            return {"image": "data:image/jpeg;base64," + base64.b64encode(clockread.still(self.clock_clips[k].path, t)).decode()}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def clock_read(self, k, t, box, fps=""):
+        from . import clockread
+        try:
+            c = self.clock_clips[k]
+            r = clockread.read_clip(c.path, t, box, 1 / c.frame_duration if c.frame_duration else None,
+                                    clockread.fps_of(fps) if fps else None)
+            if r is None:
+                return {"error": "Im Rahmen ist kein Timecode lesbar. Rahmen enger um die Ziffern ziehen, einen schärferen Moment wählen oder abtippen."}
+            return vars(r)
+        except Exception as e:
+            return {"error": str(e)}
+
+    def clock_save(self, anchors):
+        from . import clockread
+        try:
+            clockread.save([clockread.Anchor(**a).check() for a in anchors], clockread.sidecar(self.clock_source))
+            return {"anchors": anchors}
+        except Exception as e:
             return {"error": str(e)}
 
     def reveal(self, path):
