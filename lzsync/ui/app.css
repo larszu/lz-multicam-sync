@@ -119,6 +119,11 @@
   input:not([type])::placeholder { color: var(--text-muted); opacity: .85; }
   input:not([type]):hover { border-color: var(--line-strong); }
   input:not([type]):focus { background: var(--surface-1); border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+  select {
+    font: inherit; min-width: 0; width: 100%; height: var(--control-h); padding: 0 var(--space-3); cursor: pointer;
+    background: var(--surface-2); border: 1px solid transparent; border-radius: var(--radius-m); color: var(--text-strong);
+  }
+  select:hover { border-color: var(--line-strong); }
   .check { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; cursor: pointer; }
   .check input {
     appearance: none; width: 18px; height: 18px; margin: 0; flex: none; border: 1.5px solid var(--line-3);
@@ -216,9 +221,18 @@
   td:first-child { color: var(--text-strong); font-weight: 600; }
   .num { text-align: right; white-space: nowrap; }
   td.dim { color: var(--text-muted); }
-  .tag { display: inline-block; margin-left: var(--space-2); padding: 1px 8px; font-size: 11px; font-weight: 650;
+  .tag { display: inline-block; white-space: nowrap; margin-left: var(--space-2); padding: 1px 8px; font-size: 11px; font-weight: 650;
     border-radius: var(--radius-full); color: var(--accent); background: var(--accent-soft); }
   tr.ref td:first-child { box-shadow: inset 3px 0 0 var(--accent); padding-left: var(--space-3); }
+
+  /* Schnittauswertung */
+  .cuts-btn { margin-top: var(--space-2); }
+  .strip-col { width: 40%; min-width: 180px; }
+  .strip { display: block; width: 100%; height: 12px; background: var(--surface-2); border-radius: 2px; }
+  .strip rect { fill: var(--accent); stroke: none; }
+  .nowrap { white-space: nowrap; }
+  .cuts-options { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); margin-top: var(--space-4); }
+  .cuts-options .field { min-width: 180px; margin: 0; }
 
   .warnings { margin: 0; padding: var(--space-4) var(--space-5) var(--space-4) calc(var(--space-5) + 1.2em); color: var(--text);
     background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius-l); }

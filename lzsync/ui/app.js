@@ -16,7 +16,7 @@ function bar(stage, done, total) {
 const api = () => window.pywebview && window.pywebview.api;
 
 function show(view) {
-  for (const v of ['empty', 'running', 'result']) $('view-' + v).hidden = v !== view;
+  for (const v of ['empty', 'running', 'result', 'cuts']) $('view-' + v).hidden = v !== view;
 }
 
 function setTheme(choice) {
@@ -32,10 +32,14 @@ function setTheme(choice) {
 function setSource(path) {
   state.source = path || null;
   $('source-label').textContent = path ? path.split(/[\\/]/).pop() : 'Keine Quelle gewählt';
-  $('drop-hint').textContent = path || 'FCPXML, .fcpxmld oder Medienordner hierher ziehen';
+  $('drop-hint').textContent = path || 'FCPXML, EDL oder Medienordner hierher ziehen';
   $('drop').classList.toggle('has', !!path);
-  $('run').disabled = !path;
+  $('run').disabled = !canSync();
+  $('cuts').disabled = !/\.(fcpxmld?|edl)$/i.test(path || '');
+  $('cuts-project').replaceChildren();
 }
+const isEdl = () => /\.edl$/i.test(state.source || '');
+const canSync = () => !!state.source && !isEdl();  // an EDL names no media files
 
 async function pick(kind) {
   if (!api()) return;
@@ -156,7 +160,8 @@ function finish() {
   const b = $('run');
   b.classList.remove('busy');
   b.textContent = 'Synchronisieren';
-  b.disabled = !state.source;
+  b.disabled = !canSync();
+  $('cuts').disabled = !/\.(fcpxmld?|edl)$/i.test(state.source || '');
 }
 
 async function run() {
@@ -168,6 +173,7 @@ async function run() {
   b.classList.add('busy');
   b.textContent = 'Synchronisiert …';
   b.disabled = true;
+  $('cuts').disabled = true;
   show('running');
   await api().run({
     source: state.source,
@@ -179,7 +185,76 @@ async function run() {
   });
 }
 
+/* finished edit: which camera when, how often, how long */
+const clock = (s) => {
+  const t = Math.round(s), p = (n) => String(n).padStart(2, '0');
+  return `${Math.floor(t / 3600)}:${p(Math.floor(t / 60) % 60)}:${p(t % 60)}`;
+};
+
+function strip(cuts, camera, total) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 1000 10');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('class', 'strip');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `Bildzeiten ${camera}`);
+  for (const c of cuts) {
+    if (c.camera !== camera) continue;
+    const r = document.createElementNS(NS, 'rect');
+    r.setAttribute('x', (c.start / total) * 1000);
+    r.setAttribute('width', Math.max(1.5, (c.duration / total) * 1000));
+    r.setAttribute('height', 10);
+    const t = document.createElementNS(NS, 'title');
+    t.textContent = `${c.timecode} · ${nf(1).format(c.duration)} s · ${c.clip}`;
+    r.append(t);
+    svg.append(r);
+  }
+  return svg;
+}
+
+function renderCuts(d) {
+  show('cuts');
+  $('tl-block').hidden = true;
+  $('cuts-error').hidden = !d.error;
+  $('cuts-body').hidden = !!d.error;
+  $('cuts-fps-field').hidden = !isEdl();
+  if (d.error) { $('cuts-error-text').textContent = d.error; return; }
+  $('cuts-project-field').hidden = d.projects.length < 2;
+  $('cuts-project').replaceChildren(...d.projects.map((n) => new Option(n, n, false, n === d.project)));
+  $('cuts-dur').textContent = clock(d.duration);
+  $('cuts-n').textContent = nf(0).format(d.blocks);
+  $('cuts-avg').textContent = d.average == null ? '–' : `${nf(1).format(d.average)} s`;
+  state.cutsOutput = d.output;
+  $('cuts-path').textContent = `${d.output.split(/[\\/]/).pop().replace(/\.csv$/, '')} (.csv, .json, .txt)`;
+  $('cuts-table').replaceChildren(...d.cameras.map((c) => {
+    const tr = document.createElement('tr');
+    const name = td(c.camera), when = td('', 'strip-col');
+    if (!c.cuts) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'nie geschnitten'; name.append(t); }
+    when.append(strip(d.cuts, c.camera, d.duration));
+    const s = (v) => (v == null ? '–' : `${nf(1).format(v)} s`);
+    tr.append(name, when, td(`${nf(1).format(c.share * 100)} %`, 'num'), td(clock(c.seconds), 'num'),
+      td(nf(0).format(c.cuts), 'num'), td(s(c.average), 'num'), td(s(c.longest), 'num'), td(c.longest_tc || '–', 'dim nowrap'));
+    return tr;
+  }));
+}
+
+async function cuts() {
+  if (!state.source || !api()) return;
+  const b = $('cuts');
+  b.disabled = true;
+  const d = await api().cuts({
+    source: state.source, project: $('cuts-project').value, byName: $('cuts-by-name').checked,
+    fps: isEdl() ? $('cuts-fps').value : '',
+  });
+  b.disabled = false;
+  renderCuts(d);
+}
+
 /* wiring */
+$('cuts').addEventListener('click', cuts);
+$('cuts-reveal').addEventListener('click', () => state.cutsOutput && api() && api().reveal(state.cutsOutput));
+for (const id of ['cuts-project', 'cuts-fps', 'cuts-by-name']) $(id).addEventListener('change', cuts);
 for (const b of document.querySelectorAll('[data-theme-choice]')) b.addEventListener('click', () => setTheme(b.dataset.themeChoice));
 setTheme(store.get('lzsync-theme') || 'system');
 $('pick-file').addEventListener('click', () => pick('file'));
@@ -227,6 +302,26 @@ if (qp.get('demo') === '1' || qp.get('demo') === 'result') {
   $('version').textContent = 'v' + DEMO_VERSION;
   setSource('/Volumes/MEDIA/DEMO/Multicam-Dreh.fcpxmld');
   app.done(demoOverview());
+}
+
+/* Schnittauswertung ohne Python: index.html?demo=cuts */
+if (qp.get('demo') === 'cuts') {
+  $('version').textContent = 'v' + DEMO_VERSION;
+  setSource('/Volumes/MEDIA/DEMO/Konzert.fcpxml');
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const names = ['CAM_A', 'CAM_B', 'CAM_C', 'KRAN'], list = [];
+  for (let t = 0, last = ''; t < 600;) {
+    const camera = names.filter((n) => n !== last)[Math.floor(rnd() * 3 * rnd())], duration = Math.min(600 - t, 2 + rnd() * 14);
+    list.push({ start: t, duration, camera, clip: `${camera}_0001.mov`, timecode: `10:${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}:00` });
+    last = camera; t += duration;
+  }
+  const cameras = [...names, 'DROHNE'].map((camera) => {
+    const own = list.filter((c) => c.camera === camera), seconds = own.reduce((n, c) => n + c.duration, 0);
+    const top = own.reduce((a, c) => (!a || c.duration > a.duration ? c : a), null);
+    return { camera, cuts: own.length, seconds, share: seconds / 600, average: own.length ? seconds / own.length : null, longest: top && top.duration, longest_tc: top && top.timecode };
+  }).sort((a, b) => b.seconds - a.seconds);
+  renderCuts({ duration: 600, blocks: list.length, average: 600 / list.length, cuts: list, cameras, projects: ['Konzert', 'Trailer'], project: 'Konzert', output: '/Volumes/MEDIA/DEMO/Konzert - Schnittfolge.csv' });
 }
 
 /* Ablauf ohne Python vorspielen: index.html?demo=sim (Gestaltung, Aufnahmen) */
