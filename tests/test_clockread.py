@@ -162,6 +162,15 @@ def test_reads_a_filmed_counter(movie, recognise):
     assert abs(a.seconds() - 0.02 - (6157 + r.t)) < 0.001
 
 
+def test_folders_with_dots_in_the_name_keep_files_apart(tmp_path):
+    a, b, bundle = (tmp_path / n for n in ("2026.12.22 Hochzeit", "2026.12.23 Messe", "Schnitt.fcpxmld"))
+    for d in (a, b, bundle):
+        d.mkdir()
+    assert clockread.sidecar(f"{a}/") == f"{a} - Uhren.json" != clockread.sidecar(str(b))
+    assert clockread.sidecar(str(bundle)) == str(tmp_path / "Schnitt - Uhren.json")
+    assert clockread.sidecar(str(tmp_path / "Schnitt.fcpxml")) == str(tmp_path / "Schnitt - Uhren.json")
+
+
 def test_command_line_keeps_anchors_next_to_the_source(movie, capsys):
     src = str(movie.parent.parent)
     cli.main(["clock", src, "--clip", "uhr.mov", "--at", "1", "--tc", "01:42:38:00", "--clock", "Handy"])

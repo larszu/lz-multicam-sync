@@ -43,7 +43,7 @@ def analyze(inp: str, output: str | None = None, *, no_audio=False, reference=No
                          progress=progress, anchors=tuple(clockread.load(anchors or clockread.sidecar(inp))))
     log(f"{len(clips)} Clips, {len({c.device for c in clips})} Geräte")
     res = engine.run(clips, opt, log)
-    stem = os.path.splitext(inp.rstrip("/"))[0]
+    stem = media.stem(inp)
     out = output or (stem + " - lzsync.fcpxml")
     fcpxml_io.write(res, meta, out)
     from . import xmeml_io  # Resolve/Premiere: explicit tracks per device and channel

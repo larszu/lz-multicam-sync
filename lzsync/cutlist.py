@@ -2,8 +2,8 @@
 
 Reads the programme of an FCPXML (.fcpxml, .fcpxmld, zipped) or a CMX3600 EDL.
 What counts is the picture the viewer sees: with several video layers the
-topmost enabled one wins, titles and generators do not hide a camera, and
-neighbouring pieces of the same camera are one block – a jump cut inside one
+topmost enabled one wins, titles, generators and stills (a logo in the corner)
+do not hide a camera, and neighbouring pieces of the same camera are one block – a jump cut inside one
 camera is no change of camera. A transition counts as a cut at its edit point.
 """
 from __future__ import annotations
@@ -75,6 +75,8 @@ def tc_string(seconds: float, fps: Fraction, drop: bool = False) -> str:
 def tc_seconds(tc: str, fps: Fraction, drop: bool = False) -> Fraction:
     n = round(fps)
     h, m, s, f = (int(x) for x in re.split(r"[:;.]", tc))
+    if f >= n:  # counting on would silently shift every cut
+        raise ValueError(f"{tc} passt nicht zu {float(fps):g} Bildern pro Sekunde, bitte die Bildrate angeben")
     frames = (h * 3600 + m * 60 + s) * n + f
     if (drop or ";" in tc) and n in (30, 60):
         minutes = h * 60 + m
@@ -108,8 +110,9 @@ class _Fcpxml:
         return device_of(src)
 
     def _asset(self, ref: str | None):
+        """The asset if a camera can have recorded it: with picture, and not a still (duration 0)."""
         a = self.assets.get(ref)
-        return a if a is not None and a.get("hasVideo") == "1" else None
+        return a if a is not None and a.get("hasVideo") == "1" and rt(a.get("duration")) else None
 
     def spine(self, spine: ET.Element, origin: Fraction, lane: tuple[int, ...], depth: int) -> list[_Seg]:
         """origin: programme position of the spine's own zero."""
@@ -195,7 +198,7 @@ class _Fcpxml:
         cams = {a.get("name") or a.get("angleID") for a in angles
                 if any(self._asset(c.get("ref")) is not None for c in a.iter())}
         cams |= {self.camera(a) for i, a in self.assets.items()
-                 if i not in inside and self._asset(i) is not None and a.get("duration") not in ("0s", "0/1s")}
+                 if i not in inside and self._asset(i) is not None}
         return sorted(cams, key=natural_key)
 
 
