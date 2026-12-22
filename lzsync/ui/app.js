@@ -16,7 +16,7 @@ function bar(stage, done, total) {
 const api = () => window.pywebview && window.pywebview.api;
 
 function show(view) {
-  for (const v of ['empty', 'running', 'result', 'cuts']) $('view-' + v).hidden = v !== view;
+  for (const v of ['empty', 'running', 'result', 'cuts', 'clock']) $('view-' + v).hidden = v !== view;
 }
 
 function setTheme(choice) {
@@ -37,6 +37,7 @@ function setSource(path) {
   $('run').disabled = !canSync();
   $('cuts').disabled = !/\.(fcpxmld?|edl)$/i.test(path || '');
   $('cuts-project').replaceChildren();
+  $('clock').disabled = !canSync();
 }
 const isEdl = () => /\.edl$/i.test(state.source || '');
 const canSync = () => !!state.source && !isEdl();  // an EDL names no media files
@@ -160,7 +161,7 @@ function finish() {
   const b = $('run');
   b.classList.remove('busy');
   b.textContent = 'Synchronisieren';
-  b.disabled = !canSync();
+  b.disabled = $('clock').disabled = !canSync();
   $('cuts').disabled = !/\.(fcpxmld?|edl)$/i.test(state.source || '');
 }
 
@@ -173,7 +174,7 @@ async function run() {
   b.classList.add('busy');
   b.textContent = 'Synchronisiert …';
   b.disabled = true;
-  $('cuts').disabled = true;
+  $('cuts').disabled = $('clock').disabled = true;
   show('running');
   await api().run({
     source: state.source,
@@ -251,7 +252,131 @@ async function cuts() {
   renderCuts(d);
 }
 
+/* clock in the picture: read a filmed timecode, remember it as an anchor */
+const clk = { clips: [], anchors: [], box: null, t: 0, wait: 0 };
+const clockClip = () => clk.clips[Number($('clock-clip').value)];
+function clockError(msg) {
+  $('clock-error').hidden = !msg;
+  $('clock-error-text').textContent = msg || '';
+}
+function clockReady() {
+  const c = clockClip();
+  $('clock-read').disabled = !(clk.reads && clk.box && c && c.found);
+  $('clock-add').disabled = !(c && /^\d{2}[:;.]\d{2}[:;.]\d{2}[:;.]\d{2}$/.test($('clock-tc').value.trim()) && $('clock-name').value.trim());
+}
+function clockList() {
+  $('clock-list-block').hidden = !clk.anchors.length;
+  $('clock-list').replaceChildren(...clk.anchors.map((a, i) => {
+    const tr = document.createElement('tr'), last = td('', 'num'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn ghost'; b.textContent = 'Entfernen';
+    b.setAttribute('aria-label', `Anker ${a.clip} ${a.tc} entfernen`);
+    b.addEventListener('click', () => clockSave(clk.anchors.filter((_, j) => j !== i)));
+    last.append(b);
+    tr.append(td(`${a.device} / ${a.clip}`), td(`${nf(2).format(a.t)} s`, 'num'), td(`${a.tc} · ${a.fps.replace('.', ',')} B/s`), td(a.clock, 'dim'), last);
+    return tr;
+  }));
+}
+async function clockSave(list) {
+  const r = await api().clock_save(list);
+  clockError(r.error);
+  if (r.error) return false;
+  clk.anchors = r.anchors;
+  clockList();
+  return true;
+}
+async function clockStill() {
+  const c = clockClip(), n = ++clk.wait;
+  if (!c) return;
+  $('clock-pos').textContent = `${nf(2).format(clk.t)} s von ${nf(1).format(c.duration)} s`;
+  if (!c.found) { clockError('Die Mediendatei ist nicht da. Laufwerk anschließen oder „Pfad ersetzen“ ausfüllen.'); return; }
+  await new Promise((r) => setTimeout(r, 120));  // while the slider moves only the last position counts
+  if (n !== clk.wait) return;
+  const r = await api().clock_still(Number($('clock-clip').value), clk.t);
+  if (n !== clk.wait) return;
+  clockError(r.error);
+  if (r.image) $('clock-img').src = r.image;
+}
+function clockPick() {
+  const c = clockClip();
+  clk.t = 0;
+  clk.box = null;
+  $('clock-box').hidden = true;
+  $('clock-tc').value = $('clock-note').textContent = $('clock-fps').value = '';
+  if (c) {
+    const fps = Number(c.fps) || 25;
+    $('clock-t').max = Math.max(0, c.duration - 1 / fps);
+    $('clock-t').step = 1 / fps;
+    $('clock-t').value = 0;
+  }
+  clockStill();
+  clockReady();
+}
+async function clockOpen() {
+  if (!state.source || !api()) return;
+  $('clock').disabled = true;
+  const d = await api().clock_open(state.source, $('remap').value);
+  $('clock').disabled = false;
+  show('clock');
+  $('tl-block').hidden = true;
+  const none = !d.error && !d.clips.length;
+  clockError(d.error || (none ? 'In dieser Quelle ist kein Video.' : ''));
+  $('clock-body').hidden = !!d.error || none;
+  if (d.error || none) return;
+  Object.assign(clk, { clips: d.clips, anchors: d.anchors, reads: d.reads });
+  $('clock-clip').replaceChildren(...d.clips.map((c, i) => new Option(`${c.device} / ${c.name}`, i)));
+  $('clock-names').replaceChildren(...d.devices.map((n) => new Option(n)));
+  clockList();
+  clockPick();
+  if (!d.reads) $('clock-note').textContent = 'Auf diesem Rechner gibt es keine Texterkennung, bitte abtippen.';
+}
+async function clockRead() {
+  const b = $('clock-read');
+  b.disabled = true;
+  b.textContent = 'Liest …';
+  const r = await api().clock_read(Number($('clock-clip').value), clk.t, clk.box, $('clock-fps').value);
+  b.textContent = 'Ablesen';
+  clockError(r.error);
+  if (!r.error) {
+    clk.t = r.t;
+    $('clock-t').value = r.t;
+    $('clock-tc').value = r.tc;
+    $('clock-fps').value = r.fps;
+    $('clock-note').textContent = `${r.used} von ${r.seen} Bildern einig${r.fps_sure ? '' : ' · Bildrate bitte prüfen'}`;
+    clockStill();
+  }
+  clockReady();
+}
+async function clockAdd() {
+  const c = clockClip();
+  const a = { device: c.device, clip: c.name, t: clk.t, tc: $('clock-tc').value.trim(), fps: $('clock-fps').value || c.fps || '25', clock: $('clock-name').value.trim() };
+  if (await clockSave([...clk.anchors, a])) { $('clock-tc').value = $('clock-note').textContent = ''; clockReady(); }
+}
+{
+  const f = $('clock-frame');
+  let from = null;
+  const at = (e) => {
+    const r = $('clock-img').getBoundingClientRect(), lim = (v) => Math.min(1, Math.max(0, v));
+    return [lim((e.clientX - r.left) / r.width), lim((e.clientY - r.top) / r.height)];
+  };
+  f.addEventListener('pointerdown', (e) => { if (!$('clock-img').src) return; from = at(e); f.setPointerCapture(e.pointerId); e.preventDefault(); });
+  f.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    const [x, y] = at(e), b = [Math.min(x, from[0]), Math.min(y, from[1]), Math.abs(x - from[0]), Math.abs(y - from[1])];
+    clk.box = b[2] > 0.01 && b[3] > 0.01 ? b : null;
+    const el = $('clock-box');
+    el.hidden = !clk.box;
+    ['left', 'top', 'width', 'height'].forEach((k, i) => { el.style[k] = `${b[i] * 100}%`; });
+  });
+  f.addEventListener('pointerup', () => { from = null; clockReady(); });
+}
+
 /* wiring */
+$('clock').addEventListener('click', clockOpen);
+$('clock-clip').addEventListener('change', clockPick);
+$('clock-t').addEventListener('input', () => { clk.t = Number($('clock-t').value); $('clock-tc').value = ''; clockStill(); clockReady(); });
+$('clock-read').addEventListener('click', clockRead);
+$('clock-add').addEventListener('click', clockAdd);
+for (const id of ['clock-tc', 'clock-name']) $(id).addEventListener('input', clockReady);
 $('cuts').addEventListener('click', cuts);
 $('cuts-reveal').addEventListener('click', () => state.cutsOutput && api() && api().reveal(state.cutsOutput));
 for (const id of ['cuts-project', 'cuts-fps', 'cuts-by-name']) $(id).addEventListener('change', cuts);

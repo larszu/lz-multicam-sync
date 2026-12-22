@@ -1,10 +1,11 @@
-"""lzsync analyze | compare | cuts | synth"""
+"""lzsync analyze | clock | compare | cuts | synth"""
 from __future__ import annotations
 
 import argparse
 import os
 import sys
 
+from . import clockread
 from . import compare as cmpmod
 from . import engine, fcpxml_io, media, report
 
@@ -20,24 +21,29 @@ def _remap(clips, pairs):
                     rep.set("src", Path(c.path).absolute().as_uri())
 
 
-def analyze(inp: str, output: str | None = None, *, no_audio=False, reference=None, cache=None,
-            channels="mix", split_gap=1800.0, jammed=(), remap=(), json_path=None, log=print,
-            with_result=False, progress=None):
-    """Shared by CLI and GUI. Returns (summary text, output path[, result, missing])."""
+def load(inp: str, remap=()):
     if os.path.isdir(inp) and not inp.rstrip("/").endswith(".fcpxmld"):
         clips, meta = media.scan(inp), {"formats": {}, "event": os.path.basename(inp.rstrip("/"))}
     else:
         clips, meta = fcpxml_io.read(inp)
     _remap(clips, [m.split("=", 1) for m in remap])
+    return clips, meta
+
+
+def analyze(inp: str, output: str | None = None, *, no_audio=False, reference=None, cache=None,
+            channels="mix", split_gap=1800.0, jammed=(), remap=(), json_path=None, log=print,
+            with_result=False, progress=None, anchors=None):
+    """Shared by CLI and GUI. Returns (summary text, output path[, result, missing])."""
+    clips, meta = load(inp, remap)
     missing = [c for c in clips if not (c.path and os.path.exists(c.path))]
     if missing and not no_audio:
         log(f"  {len(missing)}/{len(clips)} Mediendateien nicht gefunden (z. B. {missing[0].path})")
     opt = engine.Options(use_audio=not no_audio, reference=reference or None, cache_dir=cache,
                          channels=channels, split_gap=split_gap, jammed=tuple(jammed),
-                         progress=progress)
+                         progress=progress, anchors=tuple(clockread.load(anchors or clockread.sidecar(inp))))
     log(f"{len(clips)} Clips, {len({c.device for c in clips})} Geräte")
     res = engine.run(clips, opt, log)
-    stem = os.path.splitext(inp.rstrip("/"))[0]
+    stem = media.stem(inp)
     out = output or (stem + " - lzsync.fcpxml")
     fcpxml_io.write(res, meta, out)
     from . import xmeml_io  # Resolve/Premiere: explicit tracks per device and channel
@@ -60,10 +66,41 @@ def cmd_analyze(a):
     text, out = analyze(a.input, a.output, no_audio=a.no_audio, reference=a.reference, cache=a.cache,
                         channels=a.channels, split_gap=a.split_gap,
                         jammed=[x for x in (a.jammed or "").split(",") if x],
-                        remap=a.remap or [], json_path=a.json, log=log)
+                        remap=a.remap or [], json_path=a.json, log=log, anchors=a.anchors)
     print(text)
     print(f"\n→ {out}  (Final Cut Pro)")
     print(f"→ {os.path.splitext(out)[0]}.xml  (DaVinci Resolve, Premiere Pro)")
+
+
+def cmd_clock(a):
+    side = clockread.sidecar(a.input)
+    known = clockread.load(side)
+    if a.remove is not None:
+        if not 1 <= a.remove <= len(known):
+            raise SystemExit(f"Anker {a.remove} gibt es nicht")
+        known.pop(a.remove - 1)
+        clockread.save(known, side)
+    elif a.clip:
+        clips, _ = load(a.input, a.remap or [])
+        hits = [c for c in clips if a.clip in (c.name, f"{c.device}/{c.name}")]
+        if len(hits) != 1:
+            raise SystemExit(f"„{a.clip}“ " + ("nicht gefunden" if not hits else "gibt es mehrfach, bitte als GERÄT/DATEI angeben"))
+        c, t, tc, fps = hits[0], a.at, a.tc, a.fps
+        if t is None or not (tc or a.box):
+            raise SystemExit("Nötig sind --at und entweder --tc oder --box")
+        if not tc:
+            r = clockread.read_clip(c.path, t, [float(v) for v in a.box.split(",")],
+                                    1 / c.frame_duration if c.frame_duration else None, clockread.fps_of(fps) if fps else None)
+            if r is None:
+                raise SystemExit("Im Rahmen war kein Timecode lesbar. Rahmen enger ziehen oder mit --tc angeben.")
+            t, tc, fps = r.t, r.tc, fps or r.fps
+            print(f"Gelesen: {tc} bei {t:.3f} s, {r.used} von {r.seen} Bildern einig, {fps} B/s"
+                  + ("" if r.fps_sure else " (Bildrate angenommen)"))
+        known.append(clockread.Anchor(c.device, c.name, t, tc, fps or "25", a.clock).check())
+        clockread.save(known, side)
+    for k, x in enumerate(known, 1):
+        print(f"{k:3d}  {x.device}/{x.clip}  {x.t:9.3f} s = {x.tc} ({x.fps} B/s)  {x.clock}")
+    print(f"{len(known)} Anker in {side}")
 
 
 def cmd_compare(a):
@@ -115,8 +152,20 @@ def main(argv=None):
     an.add_argument("--channels", choices=["mix", "first"], default="mix")
     an.add_argument("--split-gap", type=float, default=1800.0)
     an.add_argument("--cache", help="Cache-Ordner für dekodiertes Audio")
+    an.add_argument("--anchors", help="Datei mit abgelesenen Uhren (Standard: „… - Uhren.json“ neben der Quelle)")
     an.add_argument("-q", "--quiet", action="store_true")
     an.set_defaults(func=cmd_analyze)
+    cl = sub.add_parser("clock", help="Timecode einer gefilmten Uhr ablesen und als Anker merken")
+    cl.add_argument("input", help="dieselbe Quelle wie bei analyze")
+    cl.add_argument("--clip", help="Datei oder GERÄT/DATEI, in der die Uhr zu sehen ist")
+    cl.add_argument("--at", type=float, help="Sekunden ab Clipanfang")
+    cl.add_argument("--box", metavar="X,Y,B,H", help="Rahmen um die Ziffern, als Anteile des Bildes von 0 bis 1")
+    cl.add_argument("--tc", help="Timecode abtippen statt ablesen lassen (hh:mm:ss:bb, Drop-Frame mit ;)")
+    cl.add_argument("--fps", help="Bildrate der gezeigten Uhr, wenn sie bekannt ist")
+    cl.add_argument("--clock", default="Uhr", help="welche Uhr: gleicher Name = gleiche Uhr; der Name eines Geräts meint dessen Timecode")
+    cl.add_argument("--remap", action="append", metavar="ALT=NEU")
+    cl.add_argument("--remove", type=int, metavar="NR", help="Anker löschen")
+    cl.set_defaults(func=cmd_clock)
     cp = sub.add_parser("compare", help="zwei synchronisierte FCPXML clipweise vergleichen")
     cp.add_argument("ours")
     cp.add_argument("reference")

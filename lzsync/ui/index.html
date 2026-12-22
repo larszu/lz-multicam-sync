@@ -56,6 +56,7 @@
       </label>
       <label class="check"><input type="checkbox" id="first-channel"><span>Nur ersten Audiokanal verwenden</span></label>
       <label class="check"><input type="checkbox" id="no-audio"><span>Ohne Audio, nur Timecode</span></label>
+      <button type="button" class="btn secondary clock-btn" id="clock" disabled>Uhr im Bild ablesen</button>
     </section>
 
     <div class="panel-foot">
@@ -174,6 +175,42 @@
         <label class="field" id="cuts-fps-field" hidden><span>Bildrate der EDL</span>
           <select id="cuts-fps"><option>23.976</option><option>24</option><option selected>25</option><option>29.97</option><option>30</option><option>50</option><option>59.94</option><option>60</option></select></label>
         <label class="check"><input type="checkbox" id="cuts-by-name"><span>Kamera am Dateinamen erkennen statt am Medienordner</span></label>
+      </div>
+    </section>
+
+    <section class="result" id="view-clock" hidden>
+      <h2 class="head first">Uhr im Bild</h2>
+      <p class="lead">Im Clip ist eine laufende Uhr mit Timecode zu sehen, etwa ein Handy, eine Klappe oder ein Kameradisplay? Zwei Kameras, die dieselbe Uhr gefilmt haben, werden darüber verbunden.</p>
+      <div class="notice error" id="clock-error" hidden>
+        <span class="sign" aria-hidden="true"></span>
+        <div><span id="clock-error-text"></span></div>
+      </div>
+      <div id="clock-body">
+        <div class="clock-grid">
+          <div class="card clock-pic">
+            <div class="clock-frame" id="clock-frame"><img id="clock-img" alt="Bild aus dem Clip" draggable="false"><div class="clock-box" id="clock-box" hidden></div></div>
+            <input type="range" id="clock-t" min="0" max="1" step="0.04" value="0" aria-label="Stelle im Clip">
+            <div class="clock-meta"><span id="clock-pos"></span><span>Rahmen um die Ziffern ziehen</span></div>
+          </div>
+          <div class="clock-form">
+            <label class="field"><span>Clip</span><select id="clock-clip"></select></label>
+            <button type="button" class="btn secondary block" id="clock-read" disabled>Ablesen</button>
+            <label class="field"><span>Timecode der Uhr</span><input id="clock-tc" placeholder="hh:mm:ss:bb" autocomplete="off" spellcheck="false">
+              <small id="clock-note"></small></label>
+            <label class="field"><span>Bilder pro Sekunde der Uhr</span>
+              <select id="clock-fps"><option value="">automatisch</option><option>23.976</option><option>24</option><option>25</option><option>29.97</option><option>30</option><option>48</option><option>50</option><option>59.94</option><option>60</option></select></label>
+            <label class="field"><span>Welche Uhr</span><input id="clock-name" value="Handy" list="clock-names" autocomplete="off" spellcheck="false"><datalist id="clock-names"></datalist>
+              <small>Gleicher Name bedeutet gleiche Uhr. Zeigt das Bild den Timecode einer anderen Kamera, deren Gerätenamen eintragen.</small></label>
+            <button type="button" class="btn primary block" id="clock-add" disabled>Anker merken</button>
+          </div>
+        </div>
+        <div id="clock-list-block">
+          <h2 class="head">Gemerkte Anker</h2>
+          <div class="table-wrap card"><table>
+            <thead><tr><th>Datei</th><th class="num">Stelle</th><th>Uhr zeigt</th><th>Uhr</th><th></th></tr></thead>
+            <tbody id="clock-list"></tbody>
+          </table></div>
+        </div>
       </div>
     </section>
   </main>
