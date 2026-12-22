@@ -252,6 +252,69 @@ async function cuts() {
   renderCuts(d);
 }
 
+/* updates: check, download, open – each one a click of its own */
+const upd = { info: null, state: '' };
+const updText = (t) => { $('upd-text').textContent = t; };
+function updStep(label, fn) {
+  const b = $('upd-go');
+  b.hidden = !label;
+  b.textContent = label || '';
+  b.onclick = fn || null;
+}
+app.update = (d) => {
+  upd.state = d.state;
+  $('upd-prog').hidden = d.state !== 'loading';
+  if (d.state === 'loading') {
+    $('upd-bar').style.width = `${d.percent}%`;
+    updText(`Version ${upd.info.version} wird geladen: ${d.percent} %`);
+    updStep('Abbrechen', () => api().update_stop());
+  } else if (d.state === 'ready') {
+    const mac = upd.info.system === 'darwin';
+    updText(mac
+      ? 'Geladen und geprüft. Öffne das Image, ziehe die App in den Ordner Programme und starte sie danach neu.'
+      : `Geladen und geprüft: ${d.file.split(/[\\/]/).pop()} im Ordner Downloads. Schließe diese Version und starte die neue Datei.`);
+    updStep(mac ? 'Image öffnen' : 'Im Explorer zeigen', async () => {
+      const r = await api().update_open();
+      if (r.error) app.update({ state: 'broken', error: r.error });
+    });
+  } else {
+    updText(d.state === 'stopped' ? 'Download abgebrochen. Die installierte Version bleibt, wie sie ist.' : d.error);
+    updStep('Erneut laden', updLoad);
+  }
+};
+async function updLoad() {
+  app.update({ state: 'loading', percent: 0 });
+  await api().update_download();
+}
+function updShow(d) {
+  upd.info = d;
+  $('version').classList.toggle('is-new', d.state === 'available');
+  $('version').textContent = d.state === 'available' ? `v${d.installed} · Update` : `v${d.installed}`;
+  $('upd-notes').hidden = d.state !== 'available';
+  updStep('');
+  if (d.state === 'available') {
+    const mb = d.package ? ` (${nf(0).format(d.package.size / 1e6)} MB)` : '';
+    updText(`Version ${d.version} vom ${new Date(d.published).toLocaleDateString('de-DE')} ist verfügbar, installiert ist ${d.installed}. ${d.reason}`);
+    $('upd-notes').textContent = d.notes || 'Zu dieser Version gibt es keine Änderungsliste.';
+    if (d.package) updStep(`Herunterladen${mb}`, updLoad);
+  } else if (d.state === 'current') updText(`Version ${d.installed} ist aktuell.`);
+  else {
+    updText(d.state === 'offline' ? 'Keine Verbindung zu GitHub. Die App läuft ohne Einschränkung weiter.' : `Die Prüfung ist fehlgeschlagen: ${d.error}`);
+    updStep('Erneut prüfen', updCheck);
+  }
+}
+async function updCheck() {
+  if (!api()) return;
+  updStep('');
+  $('upd-notes').hidden = true;
+  updText('Wird geprüft …');
+  updShow(await api().update_check());
+}
+function updOpen() {
+  $('upd').showModal();
+  if (!['loading', 'ready'].includes(upd.state)) { upd.state = ''; updCheck(); }
+}
+
 /* clock in the picture: read a filmed timecode, remember it as an anchor */
 const clk = { clips: [], anchors: [], box: null, t: 0, wait: 0 };
 const clockClip = () => clk.clips[Number($('clock-clip').value)];
@@ -371,6 +434,9 @@ async function clockAdd() {
 }
 
 /* wiring */
+$('version').addEventListener('click', updOpen);
+$('upd-close').addEventListener('click', () => $('upd').close());
+$('upd-page').addEventListener('click', () => api() && api().open_releases());
 $('clock').addEventListener('click', clockOpen);
 $('clock-clip').addEventListener('change', clockPick);
 $('clock-t').addEventListener('input', () => { clk.t = Number($('clock-t').value); $('clock-tc').value = ''; clockStill(); clockReady(); });
@@ -394,6 +460,8 @@ for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, (e) => { e
 
 window.addEventListener('pywebviewready', async () => {
   $('version').textContent = 'v' + (await api().version());
+  const d = await api().update_check();  // looks only; a failed look at start stays quiet
+  if (d.state === 'available' && !$('upd').open) updShow(d);
 });
 
 /* Vorschau ohne Python (Screenshots, Gestaltung): index.html?demo=result */
