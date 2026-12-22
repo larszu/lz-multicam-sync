@@ -53,7 +53,15 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -e '.[gui]' pyinstaller
+      # Signierung siehe packaging/mac-signieren.sh und lz-lizenz/docs/signierung.md.
+      # Ohne diese Secrets wird ad hoc signiert und weitergebaut, der Lauf bleibt gruen.
       - run: PY=python sh packaging/build_mac.sh
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: dist/*.dmg }
 
