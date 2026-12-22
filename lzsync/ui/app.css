@@ -39,6 +39,25 @@
     padding: 2px 8px; border-radius: var(--radius-full); background: var(--surface-2);
   }
 
+  button.version { border: 0; cursor: pointer; min-height: 24px; }
+  button.version:empty { visibility: hidden; }
+  button.version:hover { color: var(--text-strong); }
+  button.version.is-new { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+
+  .sheet {
+    width: min(480px, calc(100vw - 32px)); padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-xl, 24px);
+    background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-2);
+  }
+  .sheet::backdrop { background: rgb(0 0 0 / .45); }
+  .sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
+  .sheet h2 { margin: 0; font-size: var(--fs-section); color: var(--text-strong); }
+  .sheet .close { width: 40px; padding: 0; display: grid; place-items: center; }
+  .sheet .close svg { width: 18px; height: 18px; }
+  .sheet p { margin: 0 0 var(--space-3); line-height: 1.55; }
+  .sheet pre { max-height: 240px; overflow: auto; margin: 0; padding: var(--space-3); white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 400 var(--fs-meta)/1.5 var(--font); background: var(--surface-2); border-radius: var(--radius-m); }
+  .sheet footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
+
   .seg { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-full); background: var(--surface-2); }
   .seg button {
     width: 32px; height: 28px; display: grid; place-items: center; border: 0; cursor: pointer;
@@ -279,7 +298,7 @@
     .topbar { position: sticky; top: 0; padding-top: env(safe-area-inset-top); }
     .layout { grid-template-columns: minmax(0, 1fr); height: auto; padding: var(--space-3); }
     .row .btn { min-width: 0; padding: 0 var(--space-3); }
-    .version { display: none; }
+    .version:not(.is-new) { display: none; }
     .panel { overflow: visible; }
     .panel-foot { padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
     .content { padding: 0 0 var(--space-12); }

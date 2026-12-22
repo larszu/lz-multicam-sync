@@ -20,6 +20,9 @@ class Api:
         self.window = None
         self.busy = False
         self.clock_source, self.clock_clips = None, []
+        self.update_pkg = self.update_file = None
+        self.update_cancel = threading.Event()
+        self.updating = False
 
     # called from JS -------------------------------------------------------
     def version(self):
@@ -63,6 +66,57 @@ class Api:
                         edl=src.lower().endswith(".edl"), output=stem + ".csv")
         except Exception as e:  # shown in the window, never a crash
             return {"error": str(e)}
+
+    # updates: three calls, three clicks (updates.py)
+    def update_check(self):
+        from . import updates
+        r = updates.check()
+        self.update_pkg = updates.Package(**r["package"]) if r.get("package") and r["state"] == "available" else None
+        return dict(r, system=sys.platform)
+
+    def update_download(self):
+        if self.update_pkg is None or self.updating:
+            return False
+        self.updating = True
+        self.update_cancel.clear()
+        threading.Thread(target=self._download, args=(self.update_pkg,), daemon=True).start()
+        return True
+
+    def update_stop(self):
+        self.update_cancel.set()
+
+    def update_open(self):
+        from . import updates
+        try:
+            updates.hand_over(self.update_file, self.update_pkg)
+            return {}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def open_releases(self):
+        import webbrowser
+
+        from .updates import PAGE
+        webbrowser.open(PAGE)
+
+    def _download(self, pkg):
+        from . import updates
+        last = [-1]
+
+        def progress(done, total):
+            pct = done * 100 // total
+            if pct != last[0]:
+                last[0] = pct
+                self._emit("update", {"state": "loading", "percent": pct})
+        try:
+            self.update_file = updates.download(pkg, Path.home() / "Downloads", progress, self.update_cancel.is_set)
+            self._emit("update", {"state": "ready", "file": str(self.update_file)})
+        except InterruptedError:
+            self._emit("update", {"state": "stopped"})
+        except Exception as e:
+            self._emit("update", {"state": "broken", "error": str(e)})
+        finally:
+            self.updating = False
 
     # clock in the picture
     def clock_open(self, source, remap=""):

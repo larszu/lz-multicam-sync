@@ -111,6 +111,13 @@ What an established commercial sync tool did with a real shoot (90 files, 11 dev
 | **Windows** `.exe` | ffmpeg included. Unsigned: *More info → Run anyway*. |
 | **macOS** `.dmg` (Apple Silicon) | needs ffmpeg: `brew install ffmpeg`. Unsigned: right-click → *Open* the first time. |
 
+**Updates:** at start the app asks GitHub whether a newer version exists – nothing
+else is sent, nothing is loaded. Click the version number to see the changes, then
+download, then open: three separate clicks. The package for your system is compared
+with size and SHA-256 of the release; a mismatch is thrown away. The builds are
+unsigned, so you put the new version in place yourself and the installed one stays
+untouched until then.
+
 Pick an FCPXML or a media folder (or drop it on the window), press
 **Synchronisieren**; the result is written next to it as `… - lzsync.fcpxml`
 and imports into Resolve or Final Cut Pro. Started with arguments, the same
