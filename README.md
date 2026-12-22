@@ -138,7 +138,7 @@ lzsync compare "Shoot - lzsync.fcpxml" "Shoot - other tool.fcpxml"
 *Schnitt auswerten* in the window, or `lzsync cuts`, reads a finished edit – FCPXML
 or a CMX3600 EDL – and tells which camera is on air when, its share, number of
 blocks, average and longest block, and which camera was never cut to. It counts
-what the viewer sees: the topmost video layer wins, titles do not hide a camera,
+what the viewer sees: the topmost video layer wins, titles and logos do not hide a camera,
 multicam angles, compound and synchronised clips are opened, and a jump cut inside
 one camera is no change of camera. An EDL lists only used material; add the rest
 of the crew with `--cameras`.

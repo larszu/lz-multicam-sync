@@ -63,6 +63,16 @@ def test_connected_clip_covers_the_primary_and_title_does_not(tmp_path):
     assert seq(cl) == [("CAM_A", 0, 5), ("CAM_B", 5, 5), ("CAM_A", 10, 15), ("CAM_B", 25, 2), ("CAM_C", 27, 1), ("CAM_A", 28, 2)]
 
 
+@pytest.mark.parametrize("zero", ["0s", "0/1s"])
+def test_logo_over_the_whole_film_is_no_camera(tmp_path, zero):
+    logo = (f'<asset id="l" name="logo" start="0s" duration="{zero}" hasVideo="1" format="f1">'
+            '<media-rep kind="original-media" src="file:///m/GFX/logo.png"/></asset>')
+    cl = load(tmp_path, project('<asset-clip ref="a" offset="0s" start="3600s" duration="30s">'
+                                '<video ref="l" lane="1" offset="3600s" duration="30s"/></asset-clip>', dur="30s"), logo)
+    assert seq(cl) == [("CAM_A", 0, 30)]
+    assert cl.known == ["CAM_A", "CAM_B", "CAM_C"]
+
+
 @pytest.mark.parametrize("first", ["0s", "3600s"])  # offsets from zero, or from the timecode as Resolve writes them
 def test_timecode_start(tmp_path, first):
     second = {"0s": "4s", "3600s": "3604s"}[first]
@@ -129,6 +139,14 @@ def test_edl_with_dissolve_black_and_second_track(tmp_path):
     assert e["never_used"] == ["C001"] and e["without_camera"] == 2
     assert cutlist.rows(cl)[3]["timecode"] == "10:00:04:00"
     assert [c.clip for c in cl.cuts][3] == "B001_C007.mov"
+
+
+def test_edl_with_the_wrong_rate_is_refused(tmp_path):
+    p = tmp_path / "k.edl"
+    p.write_text("001  A001     V     C        01:00:00:00 01:00:04:00 10:00:00:29 10:00:04:28\n")
+    with pytest.raises(ValueError, match="10:00:00:29 passt nicht zu 25"):
+        cutlist.read(str(p))
+    assert seq(cutlist.read(str(p), fps=Fraction(30))) == [("A001", 0, 3.967)]
 
 
 def test_drop_frame_timecode_both_ways():
