@@ -7,6 +7,8 @@
 
 <h1 align="center">LZ Multicam Sync</h1>
 
+[Product page](https://multicam-sync.zumpelars.de/en/) · [Downloads](https://multicam-sync.zumpelars.de/en/#download) · Free to use.
+
 <p align="center">
   <b>Multicam and audio sync for post-production on macOS and Windows.</b><br />
   Drop in a shoot day, get every camera and recorder on one timeline – with a reason for every clip.
